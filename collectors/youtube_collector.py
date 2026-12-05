@@ -28,17 +28,12 @@ if not API_KEY:
         "YouTube API key missing. Check your .env file."
     )
 
-YOUTUBE_API_SERVICE = "youtube"
-YOUTUBE_API_VERSION = "v3"
-
 
 # ==================================================
 # 2. HELPER FUNCTIONS
 # ==================================================
 
 def parse_date(value):
-    """Convert YYYY-MM-DD into UTC datetime."""
-
     try:
         return datetime.strptime(
             value.strip(), "%Y-%m-%d"
@@ -51,30 +46,34 @@ def parse_date(value):
 
 
 def safe_filename(value):
-    """Create a safe filename."""
-
     value = re.sub(r"[^a-zA-Z0-9_-]+", "_", value)
     return value[:60] or "youtube"
 
 
 def build_youtube_client():
-    """Initialize YouTube Data API client."""
-
     return build(
-        YOUTUBE_API_SERVICE,
-        YOUTUBE_API_VERSION,
+        "youtube",
+        "v3",
         developerKey=API_KEY,
         cache_discovery=False
     )
 
 
-def get_video_ids(youtube, keyword, start_date,
-                  end_exclusive, max_videos):
+# ==================================================
+# 3. VIDEO SEARCH WITH COVERAGE TRACKING
+# ==================================================
 
-    """Search YouTube videos within a date range."""
-
+def search_videos(
+    youtube,
+    keyword,
+    start_date,
+    end_exclusive,
+    max_videos
+):
     video_ids = []
+    pages_requested = 0
     next_page_token = None
+    api_total_results = None
 
     while len(video_ids) < max_videos:
 
@@ -91,11 +90,18 @@ def get_video_ids(youtube, keyword, start_date,
             pageToken=next_page_token
         ).execute()
 
+        pages_requested += 1
+
+        page_info = response.get("pageInfo", {})
+        api_total_results = response.get(
+            "pageInfo", {}
+        ).get("totalResults")
+
         for item in response.get("items", []):
 
-            video_id = item["id"].get("videoId")
+            video_id = item.get("id", {}).get("videoId")
 
-            if video_id:
+            if video_id and video_id not in video_ids:
                 video_ids.append(video_id)
 
         next_page_token = response.get("nextPageToken")
@@ -103,12 +109,29 @@ def get_video_ids(youtube, keyword, start_date,
         if not next_page_token:
             break
 
-    return list(dict.fromkeys(video_ids))
+    # True means the requested limit was reached AND
+    # the API indicated that another page was available.
+    more_results_available = bool(next_page_token)
 
+    search_limit_reached = (
+        len(video_ids) >= max_videos
+        and more_results_available
+    )
+
+    return {
+        "video_ids": video_ids,
+        "pages_requested": pages_requested,
+        "api_total_results_estimate": api_total_results,
+        "more_results_available": more_results_available,
+        "search_limit_reached": search_limit_reached
+    }
+
+
+# ==================================================
+# 4. VIDEO DETAILS
+# ==================================================
 
 def get_video_details(youtube, video_ids):
-
-    """Retrieve video metadata and engagement metrics."""
 
     videos = []
 
@@ -126,15 +149,34 @@ def get_video_details(youtube, video_ids):
     return videos
 
 
+# ==================================================
+# 5. COMMENT COLLECTION
+# ==================================================
+
+def get_error_reason(error):
+
+    try:
+        payload = json.loads(error.content.decode("utf-8"))
+
+        errors = payload.get(
+            "error", {}
+        ).get("errors", [])
+
+        if errors:
+            return errors[0].get("reason", "")
+
+    except (ValueError, AttributeError, TypeError):
+        pass
+
+    return ""
+
+
 def collect_comments(youtube, video_id, max_comments=20):
 
-    """
-    Retrieve available top-level comments.
-    Comments may be disabled or unavailable.
-    """
-
     comments = []
-    status = "available"
+
+    if max_comments == 0:
+        return comments, "not_requested", None
 
     try:
 
@@ -162,20 +204,31 @@ def collect_comments(youtube, video_id, max_comments=20):
                 )
             })
 
+        if comments:
+            status = "available_with_comments"
+        else:
+            status = "available_no_comments"
+
+        return comments, status, None
+
     except HttpError as error:
 
-        status = "unavailable"
+        reason = get_error_reason(error)
 
-        print(
-            f"Comments unavailable for video "
-            f"{video_id}: {error}"
-        )
+        if reason == "commentsDisabled":
+            status = "disabled"
+        else:
+            status = "unavailable"
 
-    return comments, status
+        return comments, status, {
+            "http_status": error.resp.status,
+            "reason": reason or "unknown",
+            "message": str(error)
+        }
 
 
 # ==================================================
-# 3. VIDEO COLLECTION ENGINE
+# 6. VIDEO COLLECTION ENGINE
 # ==================================================
 
 def collect_videos(
@@ -189,7 +242,7 @@ def collect_videos(
 
     print(f"\nSearching YouTube for: {keyword}")
 
-    video_ids = get_video_ids(
+    search_result = search_videos(
         youtube,
         keyword,
         start_date,
@@ -197,10 +250,16 @@ def collect_videos(
         max_videos
     )
 
+    video_ids = search_result["video_ids"]
+
     print(f"Videos discovered: {len(video_ids)}")
+    print(
+        "Search pages requested: "
+        f"{search_result['pages_requested']}"
+    )
 
     if not video_ids:
-        return []
+        return [], search_result, []
 
     video_details = get_video_details(
         youtube,
@@ -208,6 +267,7 @@ def collect_videos(
     )
 
     collected_videos = []
+    collection_errors = []
 
     for index, video in enumerate(video_details, start=1):
 
@@ -216,26 +276,23 @@ def collect_videos(
 
         video_id = video["id"]
 
-        published_at = snippet.get("publishedAt")
-
-        comments = []
-        comment_status = "not_requested"
-
-        if comments_per_video > 0:
-
-            comments, comment_status = collect_comments(
+        comments, comment_status, comment_error = (
+            collect_comments(
                 youtube,
                 video_id,
                 comments_per_video
             )
+        )
 
-            # Small delay between comment requests.
-            time.sleep(0.2)
+        if comment_error:
+            collection_errors.append({
+                "video_id": video_id,
+                "stage": "comments",
+                **comment_error
+            })
 
         record = {
-
             "platform": "youtube",
-
             "video_id": video_id,
 
             "title": snippet.get("title"),
@@ -244,7 +301,7 @@ def collect_videos(
             "channel": snippet.get("channelTitle"),
             "channel_id": snippet.get("channelId"),
 
-            "published_at": published_at,
+            "published_at": snippet.get("publishedAt"),
 
             "tags": snippet.get("tags", []),
             "category_id": snippet.get("categoryId"),
@@ -275,17 +332,19 @@ def collect_videos(
             f"Collected: {record['title'][:70]}"
         )
 
-    return collected_videos
+        time.sleep(0.2)
+
+    return collected_videos, search_result, collection_errors
 
 
 # ==================================================
-# 4. MAIN APPLICATION
+# 7. MAIN APPLICATION
 # ==================================================
 
 def main():
 
     print("=" * 60)
-    print("SOCMINT - YOUTUBE INTELLIGENCE COLLECTOR")
+    print("SOCMINT - YOUTUBE INTELLIGENCE COLLECTOR v1.3")
     print("=" * 60)
 
     keyword = input(
@@ -331,9 +390,14 @@ def main():
             if comments_input else 20
         )
 
-        if max_videos <= 0 or comments_per_video < 0:
+        if max_videos <= 0:
             raise ValueError(
-                "Invalid video or comment limit."
+                "Maximum videos must be greater than zero."
+            )
+
+        if comments_per_video < 0:
+            raise ValueError(
+                "Comment limit cannot be negative."
             )
 
     except ValueError as error:
@@ -345,25 +409,33 @@ def main():
     print(f"Keyword: {keyword}")
     print(f"Start date: {start_date.isoformat()}")
     print(f"End date: {end_date.isoformat()}")
+    print(f"API end boundary: {end_exclusive.isoformat()}")
     print(f"Maximum videos: {max_videos}")
     print(f"Comments per video: {comments_per_video}")
+
+    collection_errors = []
 
     try:
 
         youtube = build_youtube_client()
 
-        videos = collect_videos(
-            youtube,
-            keyword,
-            start_date,
-            end_exclusive,
-            max_videos,
-            comments_per_video
+        videos, search_result, collection_errors = (
+            collect_videos(
+                youtube,
+                keyword,
+                start_date,
+                end_exclusive,
+                max_videos,
+                comments_per_video
+            )
         )
 
     except HttpError as error:
 
         print(f"YouTube API error: {error}")
+
+        print("\nCollection failed. Check your API key,")
+        print("API quota, and project configuration.")
         return
 
     except Exception as error:
@@ -372,7 +444,30 @@ def main():
         return
 
     # ==================================================
-    # 5. JSON EXPORT
+    # 8. COLLECTION COVERAGE REPORT
+    # ==================================================
+
+    total_comments = sum(
+        video["comments_collected"]
+        for video in videos
+    )
+
+    failed_comment_requests = sum(
+        1 for video in videos
+        if video["comment_status"] in [
+            "disabled", "unavailable"
+        ]
+    )
+
+    if not videos and collection_errors:
+        collection_status = "failed"
+    elif collection_errors:
+        collection_status = "completed_with_warnings"
+    else:
+        collection_status = "completed"
+
+    # ==================================================
+    # 9. JSON EXPORT
     # ==================================================
 
     OUTPUT_DIR.mkdir(
@@ -398,8 +493,12 @@ def main():
         "platform": "youtube",
 
         "date_range": {
-            "start": start_date.isoformat(),
-            "end": end_date.isoformat()
+            "requested_start": start_date.isoformat(),
+            "requested_end": end_date.isoformat(),
+            "api_published_after": start_date.isoformat(),
+            "api_published_before_exclusive": (
+                end_exclusive.isoformat()
+            )
         },
 
         "collection_configuration": {
@@ -407,13 +506,34 @@ def main():
             "max_comments_per_video": comments_per_video
         },
 
-        "statistics": {
+        "coverage": {
             "total_videos_collected": len(videos),
-            "total_comments_collected": sum(
-                video["comments_collected"]
-                for video in videos
-            )
+            "total_comments_collected": total_comments,
+
+            "search_pages_requested": (
+                search_result["pages_requested"]
+            ),
+
+            "api_total_results_estimate": (
+                search_result["api_total_results_estimate"]
+            ),
+
+            "search_limit_reached": (
+                search_result["search_limit_reached"]
+            ),
+
+            "more_results_available": (
+                search_result["more_results_available"]
+            ),
+
+            "failed_comment_requests": (
+                failed_comment_requests
+            ),
+
+            "collection_status": collection_status
         },
+
+        "errors": collection_errors,
 
         "videos": videos
     }
@@ -432,7 +552,7 @@ def main():
         )
 
     # ==================================================
-    # 6. COLLECTION SUMMARY
+    # 10. COLLECTION SUMMARY
     # ==================================================
 
     print("\n" + "=" * 60)
@@ -440,13 +560,26 @@ def main():
     print("=" * 60)
 
     print(f"Videos collected: {len(videos)}")
+    print(f"Comments collected: {total_comments}")
 
     print(
-        "Comments collected: "
-        f"{results['statistics']['total_comments_collected']}"
+        "Search limit reached: "
+        f"{search_result['search_limit_reached']}"
     )
 
-    print(f"JSON output: {output_path}")
+    print(
+        "More search results available: "
+        f"{search_result['more_results_available']}"
+    )
+
+    print(
+        "Failed comment requests: "
+        f"{failed_comment_requests}"
+    )
+
+    print(f"Collection status: {collection_status}")
+
+    print(f"\nJSON output: {output_path}")
 
 
 if __name__ == "__main__":
