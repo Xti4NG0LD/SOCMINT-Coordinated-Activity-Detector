@@ -1,0 +1,26 @@
+
+# Python virtual environment
+.venv/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Telegram authentication sessions
+*.session
+*.session-journal
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Collected data
+data/raw/
+data/processed/
+
+# IDE settings
+.vscode/
+
+# Test cache
+.pytest_cache/
+.ruff_cache/
