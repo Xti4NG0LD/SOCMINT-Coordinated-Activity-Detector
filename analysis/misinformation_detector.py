@@ -178,7 +178,8 @@ def analyze_posts(posts):
         if not text.strip():
             print("Skipped: No text available.")
             continue
-
+        if str(post.get("content_id")) == "359":
+            print(f"\nDEBUG - Post 359 text length: {len(text)} characters")
         try:
             claims = extract_claims_with_ollama(text)
 
