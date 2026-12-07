@@ -396,8 +396,17 @@ def build_account_groups(similar_posts, shared_urls):
 
 
 
-def main():
-    posts, source_file = load_latest_dataset()
+def main(dataset_path=None, output_dir=None):
+    if dataset_path is None:
+        posts, source_file = load_latest_dataset()
+    else:
+        dataset_path = Path(dataset_path)
+
+        with open(dataset_path, "r", encoding="utf-8") as file:
+            dataset = json.load(file)
+
+        posts = dataset.get("posts", [])
+        source_file = dataset_path.name
 
     print(f"Loaded {len(posts)} posts from {source_file}")
     print("Checking for similar content and shared URLs...")
@@ -464,9 +473,15 @@ def main():
         ]
     }
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    run_output_dir = (
+        Path(output_dir)
+        if output_dir is not None
+        else OUTPUT_DIR
+    )
 
-    output_file = OUTPUT_DIR / (
+    run_output_dir.mkdir(parents=True, exist_ok=True)
+
+    output_file = run_output_dir / (
         f"coordination_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
     )
 
@@ -481,6 +496,7 @@ def main():
     print(f"Potential groups: {len(groups)}")
     print(f"\nJSON report: {output_file}")
 
+    return report
 
 if __name__ == "__main__":
     main()

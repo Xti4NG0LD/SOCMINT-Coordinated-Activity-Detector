@@ -227,12 +227,15 @@ def normalize_record(platform, record, source_file):
 # 6. LOAD AND PROCESS RAW DATA
 # ==================================================
 
-def load_and_normalize():
+def load_and_normalize(input_files=None):
 
     normalized_posts = []
     errors = []
 
-    files = sorted(RAW_DIR.glob("*.json"))
+    if input_files is None:
+        files = sorted(RAW_DIR.glob("*.json"))
+    else:
+        files = [Path(file_path) for file_path in input_files]
 
     print("\n" + "=" * 60)
     print("SOCMINT - UNIFIED DATA PROCESSOR")
@@ -380,7 +383,13 @@ def generate_statistics(posts):
 # 9. EXPORT PROCESSED DATA
 # ==================================================
 
-def export_data(posts, errors, duplicate_count):
+def export_data(
+    posts,
+    errors,
+    duplicate_count,
+    output_dir=None,
+    filename_prefix="unified_dataset"
+):
 
     statistics = generate_statistics(posts)
 
@@ -402,9 +411,15 @@ def export_data(posts, errors, duplicate_count):
         timezone.utc
     ).strftime("%Y%m%d_%H%M%S")
 
+    if output_dir is None:
+        output_dir = PROCESSED_DIR
+
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
     output_path = (
-        PROCESSED_DIR /
-        f"unified_dataset_{timestamp}.json"
+        output_dir /
+        f"{filename_prefix}_{timestamp}.json"
     )
 
     with open(
@@ -427,9 +442,9 @@ def export_data(posts, errors, duplicate_count):
 # 10. MAIN
 # ==================================================
 
-def main():
+def main(input_files=None, output_dir=None):
 
-    posts, errors = load_and_normalize()
+    posts, errors = load_and_normalize(input_files)
 
     if not posts:
         print("\nNo records available for processing.")
@@ -443,7 +458,8 @@ def main():
     output_path, statistics = export_data(
         unique_posts,
         errors,
-        duplicate_count
+        duplicate_count,
+        output_dir=output_dir
     )
 
     print("\n" + "=" * 60)
@@ -475,6 +491,8 @@ def main():
     print(f"Processing errors: {len(errors)}")
 
     print(f"\nOutput: {output_path}")
+
+    return output_path, statistics
 
 
 if __name__ == "__main__":

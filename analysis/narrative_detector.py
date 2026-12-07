@@ -6,7 +6,10 @@ from collections import Counter, defaultdict
 
 import numpy as np
 from sklearn.cluster import DBSCAN
-from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_extraction.text import (
+    TfidfVectorizer,
+    ENGLISH_STOP_WORDS
+)
 from sentence_transformers import SentenceTransformer
 
 
@@ -69,14 +72,29 @@ def extract_post_text(post):
 
 
 def get_keywords(texts, top_n=6):
-    """Extract meaningful keywords using TF-IDF."""
+    """Extract meaningful keywords using TF-IDF and combined stop words."""
 
     if not texts:
         return []
 
+    custom_stop_words = {
+        "cyber", "cybersecurity", "crime", "security",
+        "hacker", "hackers", "hacking", "attack", "attacks",
+        "online", "technology", "digital", "internet",
+        "think", "click", "stay", "welcome", "subscribe",
+        "channel", "channels", "video", "videos", "shorts",
+        "watch", "like", "share", "follow", "today",
+        "best", "tips", "guide", "learn", "know",
+        "stories", "before", "alert", "secure", "secured", "safely", "safety"
+    }
+
+    combined_stop_words = ENGLISH_STOP_WORDS.union(
+        custom_stop_words
+    )
+
     try:
         vectorizer = TfidfVectorizer(
-            stop_words="english",
+            stop_words=list(combined_stop_words),
             ngram_range=(1, 2),
             max_features=1000,
             min_df=1,
@@ -90,11 +108,20 @@ def get_keywords(texts, top_n=6):
 
         ranked = scores.argsort()[::-1]
 
-        return [
-            terms[index]
-            for index in ranked[:top_n]
-            if scores[index] > 0
-        ]
+        keywords = []
+
+        for index in ranked:
+            if scores[index] <= 0:
+                continue
+
+            term = terms[index]
+
+            keywords.append(term)
+
+            if len(keywords) >= top_n:
+                break
+
+        return keywords
 
     except ValueError:
         return []
@@ -391,15 +418,29 @@ def analyze_cluster(cluster_id, records):
 
 
 
-def main():
+def main(dataset_path=None, output_dir=None):
 
     print("=" * 55)
     print("SOCMINT - NARRATIVE DETECTION ENGINE")
     print("=" * 55)
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    if dataset_path is None:
+        dataset, source_file = load_latest_dataset()
+    else:
+        dataset_path = Path(dataset_path)
 
-    dataset, source_file = load_latest_dataset()
+        with open(dataset_path, "r", encoding="utf-8") as file:
+            dataset = json.load(file)
+
+        source_file = dataset_path.name
+
+    run_output_dir = (
+        Path(output_dir)
+        if output_dir is not None
+        else OUTPUT_DIR
+    )
+
+    run_output_dir.mkdir(parents=True, exist_ok=True)
 
     posts = dataset.get("posts", [])
 
@@ -510,7 +551,7 @@ def main():
         "individual_posts": individual_posts
     }
 
-    output_file = OUTPUT_DIR / (
+    output_file = run_output_dir / (
         f"narrative_report_"
         f"{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
     )
@@ -540,6 +581,7 @@ def main():
 
     print(f"\nJSON report: {output_file}")
 
+    return report
 
 if __name__ == "__main__":
     main()

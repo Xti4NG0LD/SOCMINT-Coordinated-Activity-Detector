@@ -17,6 +17,7 @@ __pycache__/
 # Collected data
 data/raw/
 data/processed/
+data/runs/
 
 # IDE settings
 .vscode/

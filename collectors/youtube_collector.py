@@ -341,31 +341,40 @@ def collect_videos(
 # 7. MAIN APPLICATION
 # ==================================================
 
-def main():
+def main(
+    keyword=None,
+    start_input=None,
+    end_input=None,
+    max_input=None,
+    comments_input=None,
+    output_dir=None
+):
 
     print("=" * 60)
     print("SOCMINT - YOUTUBE INTELLIGENCE COLLECTOR v1.3")
     print("=" * 60)
 
-    keyword = input(
-        "\nEnter search keyword or phrase: "
-    ).strip()
+    if keyword is None:
 
-    start_input = input(
-        "Start date (YYYY-MM-DD): "
-    ).strip()
+        keyword = input(
+            "\nEnter search keyword or phrase: "
+        ).strip()
 
-    end_input = input(
-        "End date (YYYY-MM-DD): "
-    ).strip()
+        start_input = input(
+            "Start date (YYYY-MM-DD): "
+        ).strip()
 
-    max_input = input(
-        "Maximum videos to collect [20]: "
-    ).strip()
+        end_input = input(
+            "End date (YYYY-MM-DD): "
+        ).strip()
 
-    comments_input = input(
-        "Maximum comments per video [20, 0 to skip]: "
-    ).strip()
+        max_input = input(
+            "Maximum videos to collect [20]: "
+        ).strip()
+
+        comments_input = input(
+            "Maximum comments per video [20, 0 to skip]: "
+        ).strip()
 
     if not keyword:
         print("A search keyword is required.")
@@ -470,7 +479,13 @@ def main():
     # 9. JSON EXPORT
     # ==================================================
 
-    OUTPUT_DIR.mkdir(
+    run_output_dir = (
+        Path(output_dir)
+        if output_dir is not None
+        else OUTPUT_DIR
+    )
+
+    run_output_dir.mkdir(
         parents=True,
         exist_ok=True
     )
@@ -484,7 +499,7 @@ def main():
         f"{timestamp}.json"
     )
 
-    output_path = OUTPUT_DIR / filename
+    output_path = run_output_dir / filename
 
     results = {
 
@@ -581,6 +596,7 @@ def main():
 
     print(f"\nJSON output: {output_path}")
 
+    return output_path, results
 
 if __name__ == "__main__":
     main()

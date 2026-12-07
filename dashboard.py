@@ -12,6 +12,7 @@ import streamlit as st
 
 PROJECT_DIR = Path(__file__).resolve().parent
 ANALYSIS_DIR = PROJECT_DIR / "data" / "processed" / "analysis"
+RUNS_DIR = PROJECT_DIR / "data" / "runs"
 
 st.set_page_config(
     page_title="SOCMINT Intelligence Dashboard",
@@ -19,13 +20,102 @@ st.set_page_config(
     layout="wide"
 )
 
+# ==========================================
+# NEW SOCMINT SEARCH
+# ==========================================
+
+from datetime import date, timedelta
+
+st.title("SOCMINT Search")
+
+with st.form("socmint_search_form"):
+
+    topic = st.text_input(
+        "Keyword, phrase, hashtag, or topic",
+        placeholder="e.g. cybersecurity, CVE-2026-1234"
+    )
+
+    date_col1, date_col2 = st.columns(2)
+
+    with date_col1:
+        start_date = st.date_input(
+            "Start date",
+            value=date.today() - timedelta(days=30)
+        )
+
+    with date_col2:
+        end_date = st.date_input(
+            "End date",
+            value=date.today()
+        )
+
+    selected_platforms = st.multiselect(
+        "Select platforms",
+        options=["Telegram", "YouTube"],
+        default=["Telegram", "YouTube"]
+    )
+
+    telegram_channels = st.text_input(
+        "Telegram channels",
+        placeholder="channel1, channel2",
+        help="Enter public Telegram channel usernames, separated by commas."
+    )
+
+    run_search = st.form_submit_button(
+        "Run Intelligence Analysis",
+        type="primary"
+    )
+
+if run_search:
+
+    if not topic.strip():
+        st.error("Please enter a keyword or topic.")
+
+    elif not selected_platforms:
+        st.error("Please select at least one platform.")
+
+    elif end_date < start_date:
+        st.error("End date cannot be earlier than start date.")
+
+    elif "Telegram" in selected_platforms and not telegram_channels.strip():
+        st.error("Please enter at least one Telegram channel.")
+
+    else:
+        try:
+            from run_pipeline import run_pipeline
+
+            with st.spinner(
+                "Collecting posts and running intelligence analysis..."
+            ):
+                result = run_pipeline(
+                    topic=topic,
+                    start_date=start_date,
+                    end_date=end_date,
+                    platforms=selected_platforms,
+                    telegram_channels=telegram_channels
+                )
+
+            st.session_state["active_run_dir"] = str(
+                result["run_directory"] / "analysis"
+            )
+
+            st.success("Analysis completed successfully!")
+
+            st.rerun()
+
+        except Exception as error:
+            st.error(f"Analysis failed: {error}")
+
+st.divider()
 
 # ==========================================
 # REPORT LOADING
 # ==========================================
 
-def load_latest_report(pattern):
-    files = list(ANALYSIS_DIR.glob(pattern))
+def load_latest_report(pattern, directory=None):
+    report_dir = Path(directory) if directory else ANALYSIS_DIR
+
+    files = list(report_dir.glob(pattern))
 
     if not files:
         return None, None
@@ -50,20 +140,30 @@ def show_download(report, filename):
         )
 
 
+# Load reports from the active search, if one exists.
+ACTIVE_ANALYSIS_DIR = st.session_state.get(
+    "active_run_dir",
+    ANALYSIS_DIR
+)
+
 narrative_report, narrative_file = load_latest_report(
-    "narrative_report_*.json"
+    "narrative_report_*.json",
+    ACTIVE_ANALYSIS_DIR
 )
 
 coordination_report, coordination_file = load_latest_report(
-    "coordination_report_*.json"
+    "coordination_report_*.json",
+    ACTIVE_ANALYSIS_DIR
 )
 
 misinformation_report, misinformation_file = load_latest_report(
-    "misinformation_report_*.json"
+    "misinformation_report_*.json",
+    ACTIVE_ANALYSIS_DIR
 )
 
 verification_report, verification_file = load_latest_report(
-    "claim_verification_report_*.json"
+    "claim_verification_report_*.json",
+    ACTIVE_ANALYSIS_DIR
 )
 
 
@@ -79,14 +179,16 @@ st.caption(
 )
 
 if not narrative_report:
-    st.error(
-        "No narrative report found. "
-        "Run the analysis pipeline first using: python app.py"
-    )
-    st.stop()
+    st.info(
+        "No analysis results yet. Enter a topic above and click "
+        "'Run Intelligence Analysis' to begin."
+        )
 
 
-narrative_stats = narrative_report.get("statistics", {})
+narrative_stats = (
+    narrative_report.get("statistics", {})
+    if narrative_report else {}
+)
 
 coordination_stats = (
     coordination_report.get("statistics", {})
@@ -181,12 +283,13 @@ st.divider()
 
 all_posts = []
 
-for narrative in narrative_report.get("narratives", []):
-    all_posts.extend(narrative.get("posts", []))
+if narrative_report:
+    for narrative in narrative_report.get("narratives", []):
+        all_posts.extend(narrative.get("posts", []))
 
-all_posts.extend(
-    narrative_report.get("individual_posts", [])
-)
+    all_posts.extend(
+        narrative_report.get("individual_posts", [])
+    )
 
 # Remove duplicate records.
 seen = set()
@@ -307,7 +410,10 @@ with narrative_tab:
 
     st.subheader("Detected Narratives")
 
-    narratives = narrative_report.get("narratives", [])
+    narratives = (
+        narrative_report.get("narratives", [])
+        if narrative_report else []
+    )
 
     if not narratives:
         st.info(
@@ -476,6 +582,13 @@ with claims_tab:
             "Not Applicable",
             verification_stats.get("not_applicable", 0)
         )
+
+        if verification_stats.get("total_cve_claims", 0) == 0:
+            st.info(
+                "No CVE-related claims were identified in this dataset. "
+                "General factual claims were extracted but were not "
+                "verified by this module."
+            )
 
         results = verification_report.get(
             "verification_results", []

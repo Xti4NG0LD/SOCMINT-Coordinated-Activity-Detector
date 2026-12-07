@@ -210,13 +210,21 @@ def analyze_posts(posts):
     return results, failed_posts
 
 
-def main():
+def main(dataset_path=None, output_dir=None):
 
     print("=" * 55)
     print("AI-ASSISTED CLAIM EXTRACTION")
     print("=" * 55)
 
-    dataset, source_file = load_latest_dataset()
+    if dataset_path is None:
+        dataset, source_file = load_latest_dataset()
+    else:
+        dataset_path = Path(dataset_path)
+
+        with open(dataset_path, "r", encoding="utf-8") as file:
+            dataset = json.load(file)
+
+        source_file = dataset_path.name
 
     posts = dataset.get("posts", [])
 
@@ -265,7 +273,15 @@ def main():
         "%Y%m%d_%H%M%S"
     )
 
-    output_file = OUTPUT_DIR / f"misinformation_report_{timestamp}.json"
+    run_output_dir = (
+        Path(output_dir)
+        if output_dir is not None
+        else OUTPUT_DIR
+    )
+
+    run_output_dir.mkdir(parents=True, exist_ok=True)
+
+    output_file = run_output_dir / f"misinformation_report_{timestamp}.json"
 
     with open(output_file, "w", encoding="utf-8") as file:
         json.dump(
@@ -284,6 +300,7 @@ def main():
     print(f"Claims extracted: {total_claims}")
     print(f"\nJSON report: {output_file.resolve()}")
 
+    return report
 
 if __name__ == "__main__":
     main()

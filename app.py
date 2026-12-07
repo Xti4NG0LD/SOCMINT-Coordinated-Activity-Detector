@@ -28,9 +28,18 @@ def load_latest_report(pattern):
         return json.load(file)
 
 
-def save_report(report, filename_prefix):
+def save_report(report, filename_prefix, output_dir=None):
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    output_file = ANALYSIS_DIR / f"{filename_prefix}_{timestamp}.json"
+
+    target_dir = (
+        Path(output_dir)
+        if output_dir is not None
+        else ANALYSIS_DIR
+    )
+
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    output_file = target_dir / f"{filename_prefix}_{timestamp}.json"
 
     with open(output_file, "w", encoding="utf-8") as file:
         json.dump(report, file, indent=4, ensure_ascii=False)
@@ -39,7 +48,7 @@ def save_report(report, filename_prefix):
     return output_file
 
 
-def run_claim_verification(misinformation_report):
+def run_claim_verification(misinformation_report, output_dir=None):
     print("\nRunning evidence-based claim verification...")
 
     verification_results = []
@@ -192,7 +201,11 @@ def run_claim_verification(misinformation_report):
         "verification_results": verification_results
     }
 
-    save_report(report, "claim_verification_report")
+    save_report(
+        report,
+        "claim_verification_report",
+        output_dir=output_dir
+    )
 
     print("\nCLAIM VERIFICATION SUMMARY")
     print("=" * 45)
@@ -203,13 +216,16 @@ def run_claim_verification(misinformation_report):
     return report
 
 
-def create_combined_report():
+def create_combined_report(
+    narrative_report,
+    coordination_report,
+    misinformation_report,
+    verification_report,
+    output_dir=None
+):
     print("\nCombining analysis reports...")
 
-    narrative_report = load_latest_report("narrative_report_*.json")
-    coordination_report = load_latest_report("coordination_report_*.json")
-    misinformation_report = load_latest_report("misinformation_report_*.json")
-    verification_report = load_latest_report("claim_verification_report_*.json")
+
 
     combined_report = {
         "project": "SOCMINT Coordinated Activity Detector",
@@ -241,7 +257,11 @@ def create_combined_report():
         "claim_verification": verification_report
     }
 
-    save_report(combined_report, "combined_report")
+    save_report(
+        combined_report,
+        "combined_report",
+        output_dir=output_dir
+    )
 
     print("\nCOMBINED ANALYSIS COMPLETED")
     print("=" * 45)
@@ -249,6 +269,7 @@ def create_combined_report():
     for key, value in combined_report["executive_summary"].items():
         print(f"{key}: {value}")
 
+    return combined_report
 
 def main():
     print("=" * 55)
@@ -258,17 +279,28 @@ def main():
     ANALYSIS_DIR.mkdir(parents=True, exist_ok=True)
 
     print("\n[1/4] Running narrative detection...")
-    run_narrative_detection()
+    narrative_report = run_narrative_detection()
 
     print("\n[2/4] Running coordinated activity detection...")
-    run_coordination_detection()
+    coordination_report = run_coordination_detection()
 
     print("\n[3/4] Loading claim extraction and verifying CVE claims...")
-    misinformation_report = load_latest_report("misinformation_report_*.json")
-    run_claim_verification(misinformation_report)
+    misinformation_report = load_latest_report(
+        "misinformation_report_*.json"
+    )
+
+    verification_report = run_claim_verification(
+        misinformation_report
+    )
 
     print("\n[4/4] Creating combined intelligence report...")
-    create_combined_report()
+
+    create_combined_report(
+        narrative_report,
+        coordination_report,
+        misinformation_report,
+        verification_report
+    )
 
 
 if __name__ == "__main__":

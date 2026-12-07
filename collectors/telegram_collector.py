@@ -289,34 +289,44 @@ async def collect_channel(
 # 4. MAIN APPLICATION
 # ==================================================
 
-async def main():
+async def main(
+    keyword_input=None,
+    channels_input=None,
+    start_input=None,
+    end_input=None,
+    limit_input=None,
+    output_dir=None
+):
 
     print("=" * 60)
     print("SOCMINT - ADVANCED TELEGRAM COLLECTOR")
     print("=" * 60)
 
-    # Collect user inputs.
+    # Collect user inputs when running from the terminal.
+    # Dashboard users can pass these values directly.
 
-    keyword_input = input(
-        "\nEnter keywords (comma-separated): "
-    ).strip()
+    if keyword_input is None:
 
-    channels_input = input(
-        "Enter public channel usernames "
-        "(comma-separated, without @): "
-    ).strip()
+        keyword_input = input(
+            "\nEnter keywords (comma-separated): "
+        ).strip()
 
-    start_input = input(
-        "Start date (YYYY-MM-DD): "
-    ).strip()
+        channels_input = input(
+            "Enter public channel usernames "
+            "(comma-separated, without @): "
+        ).strip()
 
-    end_input = input(
-        "End date (YYYY-MM-DD): "
-    ).strip()
+        start_input = input(
+            "Start date (YYYY-MM-DD): "
+        ).strip()
 
-    limit_input = input(
-        "Maximum messages to scan per channel [5000]: "
-    ).strip()
+        end_input = input(
+            "End date (YYYY-MM-DD): "
+        ).strip()
+
+        limit_input = input(
+            "Maximum messages to scan per channel [5000]: "
+        ).strip()
 
     keywords = parse_keywords(keyword_input)
 
@@ -405,7 +415,13 @@ async def main():
     # 5. EXPORT RESULTS
     # ==================================================
 
-    OUTPUT_DIR.mkdir(
+    run_output_dir = (
+        Path(output_dir)
+        if output_dir is not None
+        else OUTPUT_DIR
+    )
+
+    run_output_dir.mkdir(
         parents=True,
         exist_ok=True
     )
@@ -419,7 +435,7 @@ async def main():
         f"{timestamp}.json"
     )
 
-    output_path = OUTPUT_DIR / filename
+    output_path = run_output_dir / filename
 
     results = {
 
@@ -474,6 +490,7 @@ async def main():
 
     print(f"\nJSON output: {output_path}")
 
+    return output_path, results
 
 if __name__ == "__main__":
 
