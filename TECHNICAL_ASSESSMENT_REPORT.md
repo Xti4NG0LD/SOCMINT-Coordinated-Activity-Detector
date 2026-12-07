@@ -196,19 +196,21 @@ The sample dataset contained 19 unique records.
 
 ## 7. Interpretation of Findings
 
-The analysis did not identify narrative clusters or potential coordinated activity groups in the collected sample.
+The analysis did not identify narrative clusters or potential coordinated activity groups within the collected sample.
 
-This should not be interpreted as proof that coordinated activity was absent. The sample was relatively small, contained only two platforms, and did not provide enough evidence to establish broader behavioral patterns.
+This should not be interpreted as proof that coordinated activity was absent. The dataset contained only 19 posts from two platforms (Telegram and YouTube), which limits the ability to establish broader behavioral patterns. The current implementation also relies primarily on content similarity, posting times, and shared URLs. Additional indicators, such as account creation dates, profile image reuse, and amplification patterns, could improve future analysis.
 
-The claim extraction module successfully extracted 77 claims, although two posts encountered processing failures.
+The claim extraction module successfully extracted 77 factual claims, while two posts encountered processing failures.
 
-All eight CVE-related assessments were inconclusive.
+The verification module assessed eight CVE-related claims covering two unique CVE identifiers. All eight assessments were classified as inconclusive. No claims were classified as supported or contradicted.
 
-This reflects a conservative verification approach: the system did not classify claims as supported or contradicted when the retrieved evidence did not sufficiently establish their material details.
+This reflects the system's conservative evidence-based verification approach. Claims were not classified as supported when the retrieved evidence did not sufficiently establish all material details. Similarly, claims were not classified as contradicted simply because the available source did not mention a particular detail.
 
-For example, an NVD vulnerability record may confirm a CVE description without confirming a vendor's specific mitigation status, exploitation announcement, or publication timeline.
+For example, an NVD vulnerability record may confirm a CVE description without independently confirming a vendor's specific mitigation status, exploitation announcement, or other administrative details.
 
-Additional authoritative sources would be required to assess those details.
+Additional authoritative sources, such as vendor advisories and CISA publications, would be required to assess those details more comprehensively.
+
+Overall, the results demonstrate the current capabilities of the prototype while highlighting areas for improvement, particularly broader platform coverage, richer account-level metadata, improved narrative clustering, and multi-source claim verification.
 
 ## 8. Limitations and Risks
 
@@ -216,9 +218,13 @@ Additional authoritative sources would be required to assess those details.
 
 The prototype currently supports Telegram and YouTube only. Collection coverage depends on API access, available public content, search behavior, date limits, and platform restrictions.
 
+The current implementation does not provide comprehensive coverage of all posts or accounts discussing a topic.
+
 ### Narrative Detection
 
 Semantic similarity does not guarantee that two posts refer to the same real-world event. Clustering thresholds and shared-term heuristics may produce false positives or miss paraphrased claims.
+
+The small dataset also limits the ability to identify meaningful narrative trends and changes over time.
 
 ### Coordinated Activity Detection
 
@@ -226,13 +232,19 @@ Similar text and timing can indicate coordination, but can also result from legi
 
 The current method does not establish account ownership, automation, intent, or organizational attribution.
 
+Account creation dates, profile image reuse, and broader amplification-network analysis are not currently implemented.
+
 ### AI-Assisted Claim Extraction
 
 The language model may omit details, misinterpret context, or generate inaccurate claim summaries. Multilingual content may require additional validation.
 
+Two posts in the sample encountered claim extraction failures, demonstrating that the extraction process is not completely reliable.
+
 ### Claim Verification
 
 The current verification process focuses on CVE-related claims using NVD evidence. It does not comprehensively verify non-CVE claims or independently retrieve all relevant vendor and government advisories.
+
+The verification process includes conservative safeguards for partially supported claims. However, these safeguards are not a substitute for complete claim decomposition or human review.
 
 AI-generated verdicts and confidence labels are not ground truth and require analyst review.
 
@@ -240,25 +252,29 @@ AI-generated verdicts and confidence labels are not ground truth and require ana
 
 The 19-post sample is insufficient for measuring detection accuracy, precision, recall, or false-positive and false-negative rates.
 
+The current results should therefore be treated as preliminary findings rather than statistically validated detection performance.
+
 ## 9. Recommended Improvements
 
 Future development should focus on:
 
-1. Expanding platform coverage where permitted by official APIs and platform policies.
-2. Increasing dataset size and testing across different topics and time periods.
-3. Building a labeled dataset to measure precision, recall, and false-positive rates.
-4. Improving multilingual and cross-platform narrative matching.
-5. Adding stronger coordination indicators, such as repeated timing patterns and account behavior over longer periods.
-6. Integrating additional authoritative sources, including vendor advisories and government cybersecurity bulletins.
-7. Improving claim-level evidence mapping and human review workflows.
-8. Adding visual reporting for narrative volume, platform distribution, and account relationships.
+1. Expanding platform coverage: Add additional platforms where permitted by official APIs and platform policies.
+2. Increasing dataset size: Test the system across different topics, date ranges, and levels of activity.
+3. Measuring detection performance: Build a labeled dataset to evaluate precision, recall, and false-positive and false-negative rates.
+4. Improving narrative detection: Enhance multilingual and cross-platform narrative matching, including paraphrased content.
+5. Strengthening coordination analysis: Incorporate additional indicators such as account creation dates, profile image reuse, repeated timing patterns, and amplification behavior.
+6. Expanding evidence sources: Integrate authoritative vendor advisories, government cybersecurity bulletins, and other relevant sources.
+7. Improving claim verification: Implement more detailed claim decomposition, evidence mapping, and human review workflows.
+8. Enhancing visualization: Add more detailed reporting for narrative volume, platform distribution, timelines, and potential account relationships.
 
 ## 10. Conclusion
 
-The project demonstrates a modular SOCMINT workflow that combines automated public data collection, text analysis, coordination indicators, AI-assisted claim extraction, and evidence-based assessment.
+The project demonstrates a modular SOCMINT workflow that combines automated public data collection, text analysis, coordinated activity indicators, AI-assisted claim extraction, and evidence-based claim assessment.
 
-The prototype successfully completed its nine automated tests and generated structured analysis reports from the sample dataset.
+The prototype successfully completed its nine automated tests and generated structured analysis reports using the collected sample dataset.
 
-Although the current findings are limited, the project establishes a foundation for further development into a broader intelligence analysis tool.
+The results demonstrate the functionality of the implemented modules while highlighting limitations in collection coverage, dataset size, narrative detection, coordination analysis, and claim verification.
 
-The system is intended to support analysts by surfacing potential patterns and organizing evidence. Final judgments regarding misinformation, coordination, and attribution remain human analytical responsibilities.
+Although the current findings are preliminary, the project establishes a foundation for further development into a broader intelligence analysis tool.
+
+The system is designed to support analysts by identifying potential patterns, organizing collected information, and presenting supporting evidence. Final judgments regarding misinformation, coordinated activity, and attribution remain the responsibility of human analysts.

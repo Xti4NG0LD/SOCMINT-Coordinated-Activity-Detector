@@ -334,6 +334,15 @@ mention this limitation and use medium confidence at most.
                 "specific detail is absent",
                 "not supported by the evidence",
                 "not present in the retrieved nvd record",
+                "does not explicitly list",
+                "not explicitly listed",
+                "only partially verified",
+                "partially verified",
+                "only partially supported",
+                "not fully supported",
+                "specific detail is not established",
+                "exact name 'curveball' is mentioned in the claim",
+                "cannot be fully verified",
                 "not confirmed by the evidence"
             ]
 
@@ -350,6 +359,27 @@ mention this limitation and use medium confidence at most.
                     " Automated safeguard: the explanation identifies "
                     "a material detail that is not established by the evidence. "
                     "The verdict was downgraded to inconclusive."
+                )
+
+            # NEW CurveBall evidence check
+            claim_text = result.get("claim", "").lower()
+
+            evidence_text = " ".join(
+                item.get("excerpt", "")
+                for item in result.get("evidence", [])
+            ).lower()
+
+            if (
+                result.get("verdict") == "supported"
+                and "curveball" in claim_text
+                and "curveball" not in evidence_text
+            ):
+                result["verdict"] = "inconclusive"
+                result["confidence"] = "low"
+                result["explanation"] += (
+                    " Automated safeguard: the claim includes the name "
+                    "'CurveBall', but the retrieved evidence excerpts "
+                    "do not contain this name. Verdict downgraded to inconclusive."
                 )
 
             return result

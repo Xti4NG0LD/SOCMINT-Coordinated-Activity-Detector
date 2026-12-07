@@ -279,16 +279,19 @@ def cluster_narratives(posts, texts):
 
 
 
+
 def analyze_cluster(cluster_id, records):
-    """Generate statistics for an individual narrative."""
+    """Generate statistics, timeline, and origin indicators for a narrative."""
 
     posts = [record["post"] for record in records]
     texts = [record["text"] for record in records]
 
     platform_counts = Counter()
     timeline = Counter()
+    dated_posts = []
 
-    for post in posts:
+    for record in records:
+        post = record["post"]
         platform = post.get("platform", "unknown")
         platform_counts[platform] += 1
 
@@ -296,14 +299,64 @@ def analyze_cluster(cluster_id, records):
 
         if published_at:
             try:
-                date = datetime.fromisoformat(
+                timestamp = datetime.fromisoformat(
                     published_at.replace("Z", "+00:00")
-                ).date().isoformat()
+                )
 
-                timeline[date] += 1
+                # Normalize timezone-aware and naive timestamps to UTC.
+                if timestamp.tzinfo is None:
+                    timestamp = timestamp.replace(tzinfo=timezone.utc)
+                else:
+                    timestamp = timestamp.astimezone(timezone.utc)
 
-            except (ValueError, TypeError):
+                timeline[timestamp.date().isoformat()] += 1
+
+                dated_posts.append({
+                    "timestamp": timestamp,
+                    "post": post,
+                    "text": record["text"]
+                })
+
+            except (ValueError, TypeError, AttributeError):
                 pass
+
+    # Sort by publication time to identify the earliest observed post.
+    dated_posts.sort(key=lambda item: item["timestamp"])
+
+    earliest_post = None
+    platform_spread = []
+
+    if dated_posts:
+        first = dated_posts[0]
+        first_post = first["post"]
+
+        earliest_post = {
+            "published_at": first["timestamp"].isoformat(),
+            "platform": first_post.get("platform"),
+            "author": first_post.get("author"),
+            "content_id": first_post.get("content_id"),
+            "text": first["text"],
+            "url": first_post.get("url")
+        }
+
+        # Show the chronological appearance of this narrative
+        # across the platforms represented in the collected dataset.
+        seen_platforms = set()
+
+        for item in dated_posts:
+            post = item["post"]
+            platform = post.get("platform", "unknown")
+
+            if platform not in seen_platforms:
+                seen_platforms.add(platform)
+
+                platform_spread.append({
+                    "platform": platform,
+                    "first_observed_at": item["timestamp"].isoformat(),
+                    "author": post.get("author"),
+                    "content_id": post.get("content_id"),
+                    "url": post.get("url")
+                })
 
     return {
         "narrative_id": cluster_id,
@@ -311,6 +364,17 @@ def analyze_cluster(cluster_id, records):
         "keywords": get_keywords(texts),
         "platform_breakdown": dict(platform_counts),
         "volume_over_time": dict(sorted(timeline.items())),
+
+        "origin_analysis": {
+            "earliest_observed_post": earliest_post,
+            "platform_spread": platform_spread,
+            "interpretation": (
+                "Chronological observations from the collected dataset. "
+                "The earliest observed post is not necessarily the original "
+                "source of the narrative."
+            )
+        },
+
         "posts": [
             {
                 "platform": post.get("platform"),
@@ -324,6 +388,7 @@ def analyze_cluster(cluster_id, records):
             for post in [record["post"]]
         ]
     }
+
 
 
 def main():
@@ -390,6 +455,38 @@ def main():
         for post in posts
         if (post.get("platform"), post.get("content_id")) not in clustered_ids
     ]
+    
+    # ======================================
+    # OVERALL PLATFORM AND TIMELINE STATISTICS
+    # ======================================
+
+    overall_platform_counts = Counter()
+    overall_timeline = Counter()
+
+    for post in posts:
+        platform = post.get("platform", "unknown")
+        overall_platform_counts[platform] += 1
+
+        published_at = post.get("published_at")
+
+        if published_at:
+            try:
+                timestamp = datetime.fromisoformat(
+                    published_at.replace("Z", "+00:00")
+                )
+
+                if timestamp.tzinfo is None:
+                    timestamp = timestamp.replace(tzinfo=timezone.utc)
+                else:
+                    timestamp = timestamp.astimezone(timezone.utc)
+
+                overall_timeline[
+                    timestamp.date().isoformat()
+                ] += 1
+
+            except (ValueError, TypeError, AttributeError):
+                pass
+
     report = {
         "project": "SOCMINT Coordinated Activity Detector",
         "module": "Narrative Detection",
@@ -399,6 +496,8 @@ def main():
         ).isoformat(),
         "statistics": {
             "total_source_posts": len(posts),
+            "platform_breakdown": dict(overall_platform_counts),
+            "volume_over_time": dict(sorted(overall_timeline.items())),
             "analyzed_posts": len(valid_posts),
             "narrative_clusters": sum(
                 1 for item in narrative_results
